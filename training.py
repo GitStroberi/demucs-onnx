@@ -46,7 +46,8 @@ def train_one_epoch(model, dataloader, optimizer, scheduler, criterion, device, 
 
         normalized_noisy, std = external_normalize(noisy)
         optimizer.zero_grad()
-        enhanced = model(normalized_noisy) * std
+        out = model(normalized_noisy)
+        enhanced = out * std
 
         total_loss = criterion(enhanced, clean)
         l1_loss = time_domain_l1(enhanced, clean)
@@ -76,7 +77,8 @@ def validate_one_epoch(model, dataloader, criterion, device):
             noisy = noisy.to(device)
             clean = clean.to(device)
             normalized_noisy, std = external_normalize(noisy)
-            enhanced = model(normalized_noisy) * std
+            out = model(normalized_noisy)
+            enhanced = out * std
             loss = criterion(enhanced, clean)
             l1_loss = time_domain_l1(enhanced, clean)
             running_loss += loss.item() * noisy.size(0)
