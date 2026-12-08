@@ -1,0 +1,49 @@
+{
+  "base_url": "https://github.com/GitStroberi/demucs-onnx/releases/download/v1.0-weights",
+  "files": {
+    "denoiser_gru.onnx": {
+      "sha256": "ee9e1db8fb61faefbd0492277fa75893a7f5fc8102a3bd45dedea2c62381717b",
+      "bytes": 66061021
+    },
+    "denoiser_gru_init.onnx": {
+      "sha256": "1e9151f97779faeacc524c2ae887629658ca0a4d1701ffa1de392057ec7a3385",
+      "bytes": 4687288
+    },
+    "denoiser_lstm.onnx": {
+      "sha256": "3c8445a081c409320803dcd07c9486ad41d96cf1e791270e1b2e2538d96bd010",
+      "bytes": 75510963
+    },
+    "denoiser_lstm_init.onnx": {
+      "sha256": "ae0ed44eb2bfca2d13bec930a3602a30f962987540cf4eeba8389f8618f24236",
+      "bytes": 4687320
+    },
+    "gru_mssnsd_aug.pth": {
+      "sha256": "dddaede3132392cf9a74e226251718a7304d5f7a3960c35ab6328c98b163d741",
+      "bytes": 66038038
+    },
+    "gru_mssnsd_noaug.pth": {
+      "sha256": "9f3b88c35e61b81a31a514c4e6724ca38eaeedf776eb85f420b3ead106f66c41",
+      "bytes": 66038507
+    },
+    "gru_valentini_aug.pth": {
+      "sha256": "e03d1889d160428798498c5621b982ccc615be1c5d2096c20e55b894d2fc2fa5",
+      "bytes": 66038083
+    },
+    "lstm_mssnsd_aug.pth": {
+      "sha256": "2a415349e2f6a8c26520158cf08138435c7631db67168483f748176b8c71963e",
+      "bytes": 75487555
+    },
+    "lstm_mssnsd_noaug.pth": {
+      "sha256": "86511d84a6e33533ef15389f5175793f70a66a0fa979f03a5da008d2bfb3b244",
+      "bytes": 75487645
+    },
+    "lstm_valentini_aug.pth": {
+      "sha256": "a6576384aee8910fa13ef9530700822e17f07b8210ea3b2d117e88380404a1ad",
+      "bytes": 75487690
+    },
+    "lstm_valentini_noaug.pth": {
+      "sha256": "3f27b29e9d358c976fdd51477ef693dcb8b026f2938705610f9ec5507b25d17a",
+      "bytes": 75487600
+    }
+  }
+}

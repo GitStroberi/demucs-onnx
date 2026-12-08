@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the chapter below."
+title: "demucs-onnx: real-time causal Demucs speech enhancement for ONNX"
+repository-code: "https://github.com/GitStroberi/demucs-onnx"
+license: CC-BY-NC-4.0
+authors:
+  - family-names: Filip
+    given-names: Andrei
+preferred-citation:
+  type: conference-paper
+  title: "Compact Real-Time Speech Enhancement for ONNX"
+  authors:
+    - family-names: Filip
+      given-names: Andrei
+    - family-names: Gâlmeanu
+      given-names: Honorius
+    - family-names: Drîmbărean
+      given-names: Alexandru
+  collection-title: "Innovative Perspectives on Computational Intelligence and Data Science"
+  collection-type: proceedings
+  conference:
+    name: "Communications in Computer and Information Science"
+  publisher:
+    name: Springer
+  year: 2026
+  start: 51
+  end: 66
+  doi: "10.1007/978-3-032-12478-4_4"

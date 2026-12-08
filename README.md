@@ -1,119 +1,215 @@
-# Demucs ONNX Denoiser
+# demucs-onnx
 
-A PyTorch-based speech denoising project built on top of Facebook Research's denoiser repository. This repository provides training pipelines, model definitions, and ONNX export scripts for a Demucs-inspired denoiser that you can integrate into your applications via ONNX modules.
-The original project can be found at https://github.com/facebookresearch/denoiser.
+Real-time, causal speech enhancement (denoising) based on Facebook Research's
+[Denoiser / Demucs](https://github.com/facebookresearch/denoiser), packaged for
+deployment as **ONNX opset 9** graphs that run frame-by-frame with ONNX Runtime.
 
-## Features
+- Causal Demucs (H=48, depth 5, K=8, S=4, U=4) with an **LSTM or GRU** bottleneck.
+- **Streaming export that is exact:** two small, fixed-shape opset-9 graphs that reproduce the
+  reference PyTorch streaming algorithm to ~1e-6. Each 16 ms hop carries its state explicitly
+  (convolution overlap, resampler buffers, RNN state, running normalisation).
+- Numpy-only runtime (`OnnxStreamer`), a file/GUI demo, training with leak-free validation
+  splits, and an evaluation harness that scores every inference path on full utterances.
 
-- Two-step training pipeline:
+This code accompanies the chapter *Compact Real-Time Speech Enhancement for ONNX*
+(CCIS, Springer 2026, [doi:10.1007/978-3-032-12478-4_4](https://doi.org/10.1007/978-3-032-12478-4_4)).
+**The code as it was at publication time is preserved at tag [`paper-v1`](../../tree/paper-v1).**
+The rest of this README describes the current version. See [Changes since `paper-v1`](#changes-since-paper-v1).
 
-  1. Valentini dataset pretraining
+## Install
 
-  2. MS-SNSD fine-tuning
-
-- Custom augmentation, loss functions, and model definitions
-
-- Exports encoder and decoder to ONNX for cross-platform inference
-
-- Simple Python application (app.py) for real-time denoising
-
-# Getting Started
-
-Prerequisites
-
-- Python 3.8 or higher
-
-- pip for managing Python packages
-
-- Datasets:
-
-  1. [Valentini dataset](https://datashare.ed.ac.uk/handle/10283/2791) (Edinburgh DataShare)
-
-  3. [Microsoft MS-SNSD repository](https://github.com/microsoft/MS-SNSD)
- 
-# Installation
-
-Clone this repository:
-```
-git clone https://github.com/GitStroberi/demucs-onnx.git
-cd demucs-onnx
-```
-Create and activate a virtual environment:
-
-```
-conda env create -f environment.yml -n demucs-onnx
+```bash
+conda env create -f environment.yml          # or: pip install -r requirements.txt && pip install -e .
 conda activate demucs-onnx
+python scripts/fetch_weights.py              # checkpoints + ONNX graphs from the GitHub release
+pytest -q                                    # ~1 min on CPU
 ```
 
-Dataset Preparation
+## Quick start
 
-1. Download the Valentini and MS-SNSD datasets.
+Enhance a file with ONNX Runtime only:
 
-2. Unzip and organize them into folders on your local machine.
-
-3. Update the file paths in both training scripts (Denoiser-Valentini.py and Denoiser-MS-SNSD.py) to point to your dataset directories.
-
-# Training (optional)
-
-## Valentini dataset training
-
-Run the first-stage training on the Valentini dataset:
-
-```
-python Denoiser-Valentini.py
+```bash
+python app/demo.py --model weights/denoiser_lstm.onnx --input noisy.wav --output enhanced.wav
 ```
 
-This script will:
+Live microphone → speakers with waveforms and spectrograms (`pip install sounddevice PyQt5 pyqtgraph`):
 
-- Load and preprocess Valentini noisy and clean pairs
-
-- Apply augmentation (via augmentation.py)
-
-- Train the Demucs causal model (defined in model_def.py)
-
-- Save checkpoints
-
-## MS-SNSD Fine-tuning
-
-After completing Valentini training, fine-tune on MS-SNSD:
-
-```
-python Denoiser-MS-SNSD.py
+```bash
+python app/demo.py --model weights/denoiser_lstm.onnx
 ```
 
-This script will:
+From Python:
 
-- Load the pretrained weights from the Valentini stage
-
-- Continue training on MS-SNSD data for better generalization
-
-- Save final model checkpoint (sample model checkpoint present in the repository as demucs_model_finetune.pth)
-
-# Inference & ONNX Export
-
-Before running the demo app, you must export the encoder and decoder:
-
-```
-python inference.py
+```python
+from demucs_onnx.ort_runtime import OnnxStreamer
+streamer = OnnxStreamer("weights/denoiser_lstm.onnx")   # loads denoiser_lstm_init.onnx too
+for chunk in audio_chunks:                              # float32, 16 kHz, any chunk size
+    out = streamer.feed(chunk)                          # (1, n) enhanced samples, n may be 0
+tail = streamer.flush()
 ```
 
-This script will:
+## How the streaming works
 
-- Split the trained model into three parts: encoder, LSTM bottleneck, and decoder
+| | samples @16 kHz | ms |
+|---|---|---|
+| hop (new input consumed / output produced per call) | 256 | 16 |
+| model window (`valid_length(1)`, one latent step) | 597 | 37.3 |
+| resampler look-ahead | 64 | 4 |
+| **algorithmic latency** (input needed before the first output sample) | **661** | **41.3** |
 
-- Export the encoder and decoder to ONNX format (.onnx files)
+The LSTM/GRU is causal, but the convolutional U-Net is not sample-causal. A hop's 256 output
+samples are computed from a 661-sample window that extends 405 samples (25 ms) beyond the end of
+that hop. Latency is therefore 41.3 ms plus compute time, as for the original causal Denoiser
+(37 ms frame + 3 ms look-ahead), not the 16 ms hop.
 
-- Start a simple real time inference streaming loop using the model
+`export_streaming()` writes:
 
-# Running the App
+- `<name>.onnx`: one hop, `(frame[1,661], *state) -> (out[1,256], *next_state)`. The state covers
+  4 encoder caches, 5 transposed-convolution overlaps, 2 resampler buffers, the LSTM (h, c) or GRU h,
+  and the running variance and frame count.
+- `<name>_init.onnx`: runs once on the first frame and returns the initial encoder caches. Zero
+  encoder state is *not* equivalent: the error persists through the RNN state.
 
-Once you have your encoder.onnx and decoder.onnx files, run the demo application:
+Both graphs use only Conv, ConvTranspose, LSTM/GRU, Slice, Concat and elementwise ops, with static
+shapes. Timing constants and the state layout are stored in the ONNX metadata.
+
+## Results
+
+All numbers are means over the test set, with PESQ-wb, STOI, the composite CSIG/CBAK/COVL
+measures and SI-SDR (dB). Per-utterance CSVs are in [`results/`](results/), and every table
+(including the paper-protocol 2 s crop) is in [`results/summary.md`](results/summary.md).
+Model names: `<rnn>_<training data>_<aug|noaug>`. The `mssnsd` models start from
+`lstm_valentini_aug` / `gru_valentini_aug` and are fine-tuned on MS-SNSD noise.
+
+### Valentini (VoiceBank-DEMAND) test set, 824 full utterances
+
+| Model | Offline PESQ | Offline STOI | Offline SI-SDR | **Streaming ONNX** PESQ | STOI | SI-SDR |
+|---|---|---|---|---|---|---|
+| noisy input | 1.971 | 0.921 | 8.44 | | | |
+| lstm_valentini_noaug | 2.793 | 0.943 | 17.59 | 2.667 | 0.935 | 16.29 |
+| lstm_valentini_aug | 2.899 | 0.946 | 17.52 | 2.709 | 0.938 | 15.45 |
+| gru_valentini_aug | 2.890 | 0.946 | 17.81 | 2.730 | 0.939 | 16.10 |
+| lstm_mssnsd_noaug ¹ | 2.885 | 0.944 | 17.40 | 2.733 | 0.936 | 16.42 |
+| lstm_mssnsd_aug ¹ | 2.972 | 0.948 | 18.08 | 2.787 | 0.939 | 16.42 |
+| gru_mssnsd_noaug ¹ | 2.893 | 0.945 | 17.56 | 2.745 | 0.936 | 16.52 |
+| gru_mssnsd_aug ¹ | 2.954 | 0.948 | 18.18 | 2.803 | 0.940 | 16.67 |
+
+¹ **Not a held-out result.** The Valentini test noises (bus, cafe, living, office, psquare) are
+DEMAND recordings that also appear in MS-SNSD's `noise_train` (`Bus_1`, `Cafe_1`, `LivingRoom_1`,
+`Office_1`, `Square_1`). Models fine-tuned on MS-SNSD have heard these test noises. The
+`valentini` rows are the clean comparison.
+
+- **Streaming vs offline.** Streaming is causal at 41.3 ms algorithmic latency and costs about
+  0.13–0.19 PESQ against offline processing of the whole utterance. The ONNX graphs reproduce the
+  PyTorch streaming reference to ~1e-6 per sample: the mean metrics of `onnx-stream` and
+  `torch-stream` agree within 0.003 (see `results/summary.md`).
+- **Paper protocol.** With the paper-era protocol (offline, every file cropped or padded to 2 s,
+  `--protocols crop2s`) the checkpoints reproduce the offline numbers of the paper's Tables 1–2.
+
+### Old app loop vs exact streaming (Valentini, full utterances)
+
+| Model | Offline | **Streaming ONNX (this repo)** | Old `app.py` loop (`paper-v1`) |
+|---|---|---|---|
+| lstm_mssnsd_aug | 2.972 | **2.787** | 1.997 |
+| lstm_valentini_aug | 2.899 | **2.709** | 1.518 |
+| checkpoint the old ONNX files were exported from | 2.879 | **2.647** | 2.083 |
+
+The values are PESQ; the noisy input scores 1.971. The old loop decoded each window on its own
+(see [Changes](#changes-since-paper-v1)), so it lost most of the improvement. For some models it
+scored below the unprocessed input.
+
+### MS-SNSD test set (400 mixtures, 0–20 dB SNR, unseen speech and noise)
+
+Generated with `scripts/make_mssnsd_testset.py` (seed 0) from MS-SNSD's `clean_test` and `noise_test`.
+
+| Model | PESQ | STOI | SI-SDR |
+|---|---|---|---|
+| noisy input | 1.669 | 0.906 | 10.00 |
+| lstm_valentini_noaug | 1.840 | 0.879 | 7.79 |
+| lstm_valentini_aug | 1.426 | 0.693 | 2.61 |
+| gru_valentini_aug | 1.481 | 0.730 | 3.28 |
+| lstm_mssnsd_aug | 1.129 | 0.438 | −4.44 |
+| gru_mssnsd_aug | 1.142 | 0.520 | −2.77 |
+
+**These models do not generalise beyond VCTK speech.** Every checkpoint was trained on VCTK
+speakers only. On MS-SNSD's `clean_test` speech, a different corpus, they treat part of the
+speech itself as noise. Feeding *clean* `clean_test` speech through `lstm_mssnsd_aug` gives a
+median SI-SDR of −0.5 dB against its input, whereas clean speech of the held-out Valentini test
+speakers passes through at 45 dB. The
+MS-SNSD fine-tuned models are the worst affected; MS-SNSD's noise set contains babble and
+announcements, i.e. other people speaking. Training on a broader speech corpus (e.g. DNS
+Challenge) is the obvious next step. Note also that MS-SNSD's mixer applies SNRs at half the
+nominal dB value; the test set records both in `manifest.csv`.
+
+### Speed (single CPU thread, AMD Threadripper PRO 5955WX)
+
+| Model | Params | Size | ONNX Runtime per 16 ms hop | RTF | PyTorch streamer per hop |
+|---|---|---|---|---|---|
+| LSTM | 18.9 M | 72 MB | 4.50 ms (p99 4.66) | 0.28 | 14.6 ms |
+| GRU | 16.5 M | 63 MB | 4.17 ms (p99 4.36) | 0.26 | 7.8 ms |
+
+End-to-end latency is the 41.3 ms algorithmic latency plus the compute time of one hop, plus
+audio I/O buffering. From `scripts/benchmark.py`; raw output in `results/benchmark.json`.
+
+## Reproduce
+
+Data layout (`DEMUCS_DATA` points at the parent folder):
 
 ```
-python app.py
+$DEMUCS_DATA/valentini/{clean,noisy}_{trainset_56spk,testset}_wav/
+$DEMUCS_DATA/MS-SNSD/{CleanSpeech_training,NoisySpeech_training,clean_test,noise_test}/
 ```
 
+```bash
+# seeded MS-SNSD test set (never run MS-SNSD's own synthesizer for this: it writes into *_training)
+python scripts/make_mssnsd_testset.py --root $DEMUCS_DATA/MS-SNSD --out $DEMUCS_DATA/MS-SNSD/testset_seed0
 
-# License
+# evaluation (per-utterance CSVs) and summary tables
+python scripts/evaluate.py --dataset valentini --data-root $DEMUCS_DATA/valentini \
+    --checkpoints weights/*.pth --pipelines noisy,offline,torch-stream,onnx-stream \
+    --protocols full --out results/valentini
+python scripts/summarize.py results/valentini results/mssnsd --out results/summary.md
 
-This project incorporates code from facebookresearch/denoiser, which is licensed under CC BY-NC 4.0 (see LICENSE).
+# latency / RTF
+python scripts/benchmark.py --checkpoints weights/lstm_mssnsd_aug.pth weights/gru_mssnsd_aug.pth
+
+# export
+python scripts/export_onnx.py --checkpoint weights/lstm_mssnsd_aug.pth --out exports/denoiser_lstm.onnx
+
+# training (Valentini, then fine-tuning on MS-SNSD)
+python scripts/train.py --config configs/valentini_aug.yaml
+python scripts/train.py --config configs/mssnsd_aug.yaml --init-from runs/<valentini run>/best.pth
+```
+
+Training uses validation splits that never share a Valentini speaker or an MS-SNSD utterance with
+the training split. `--init-from` must exist, and runs never resume silently. Every checkpoint
+stores its config and the git commit.
+
+## Changes since `paper-v1`
+
+- **Streaming ONNX path rewritten.** The old `app.py`/`inference.py` loop decoded every 597-sample
+  window independently, without the transposed-convolution overlap or resampler buffers. It added
+  the latent to the decoder input twice and kept the last 256 samples, which have no future
+  context. It is kept as `demucs_onnx/legacy.py` (pipeline `legacy-app`) only to quantify the
+  difference; see the results above.
+- **Fixes:**
+  - `forward(normalize=True)` now rescales its output.
+  - The streamer feeds the `batch_first` RNN with the correct layout (only `num_frames=1`
+    worked before).
+  - `flush()` keeps state.
+  - `test_streaming.py` (which crashed) is replaced by `scripts/benchmark.py`.
+- **Evaluation:**
+  - Full utterances by default. The paper-era scripts cropped every test file to 2 s; 68% of
+    Valentini test files are longer, so 24% of the test audio went unscored. That protocol remains
+    available as `--protocols crop2s`.
+  - Metric errors raise instead of turning into NaN.
+- **Repository:**
+  - One model class for LSTM and GRU.
+  - Package layout, configs, tests, a cross-platform environment.
+  - Weights moved out of git into the GitHub release.
+
+## License
+
+CC BY-NC 4.0, inherited from [facebookresearch/denoiser](https://github.com/facebookresearch/denoiser)
+(see `LICENSE`). Cite via `CITATION.cff`.

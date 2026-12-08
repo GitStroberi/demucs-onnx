@@ -1,0 +1,37 @@
+{
+ "cpu": "AMD Ryzen Threadripper PRO 5955WX 16-Cores",
+ "threads": 1,
+ "torch": "2.5.1+cu124",
+ "results": [
+  {
+   "checkpoint": "lstm_mssnsd_aug",
+   "rnn": "lstm",
+   "params": 18867937,
+   "fp32_MB": 71.97546768188477,
+   "onnx_MB": 76.48304271697998,
+   "algorithmic_latency_ms": 41.3125,
+   "hop_ms": 16.0,
+   "torch_ms_per_hop": 14.578690999769606,
+   "torch_p99_ms": 19.91222072902019,
+   "onnx_ms_per_hop": 4.5007110020378605,
+   "onnx_p99_ms": 4.661600696563255,
+   "torch_rtf": 0.9111681874856004,
+   "onnx_rtf": 0.2812944376273663
+  },
+  {
+   "checkpoint": "gru_mssnsd_aug",
+   "rnn": "gru",
+   "params": 16505569,
+   "fp32_MB": 62.963748931884766,
+   "onnx_MB": 67.47084522247314,
+   "algorithmic_latency_ms": 41.3125,
+   "hop_ms": 16.0,
+   "torch_ms_per_hop": 7.7916309965075925,
+   "torch_p99_ms": 8.024865481711458,
+   "onnx_ms_per_hop": 4.1723565009306185,
+   "onnx_p99_ms": 4.364371437404771,
+   "torch_rtf": 0.48697693728172453,
+   "onnx_rtf": 0.26077228130816366
+  }
+ ]
+}
