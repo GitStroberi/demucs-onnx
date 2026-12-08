@@ -1,0 +1,22 @@
+# Tested versions (CPU or CUDA builds of torch both work).
+torch==2.5.1
+torchaudio==2.5.1
+numpy==1.26.4            # pysepm uses np.NaN, removed in NumPy 2
+scipy>=1.11
+onnx==1.17.0
+onnxruntime==1.20.1
+soundfile>=0.12
+pyyaml>=6
+tqdm
+tensorboard
+matplotlib
+# evaluation
+pesq>=0.0.4
+pystoi>=0.4
+pysepm @ git+https://github.com/schmiph2/pysepm.git@7ef88aff2c56201a2d0470aaeb58e77e47a914d2
+# tests
+pytest
+# demo GUI (optional)
+# sounddevice
+# PyQt5
+# pyqtgraph

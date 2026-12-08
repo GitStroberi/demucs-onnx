@@ -1,7 +1,5 @@
 import csv
-import importlib.util
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,7 +11,6 @@ from demucs_onnx.losses import CombinedLoss
 from demucs_onnx.model import load_model
 from scripts.train import train
 
-REPO = Path(__file__).resolve().parent.parent
 
 
 def _make_valentini(root, n=8, seed=0):
@@ -66,16 +63,9 @@ def test_missing_init_from(tmp_path):
 
 
 def test_combined_loss_matches_legacy():
-    spec = importlib.util.spec_from_file_location("legacy_losses_ref", REPO / "losses.py")
-    legacy = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(legacy)
-    x = torch.randn(2, 1, 8000)
-    try:
-        torch.stft(x[:, 0], 512, return_complex=False)
-    except Exception:
-        pytest.skip("torch.stft(return_complex=False) unsupported")
-    y = torch.randn(2, 1, 8000)
-    kwargs = dict(factor_sc=0.1, factor_mag=0.1)
-    new = CombinedLoss()(x, y)
-    old = legacy.CombinedLoss(**kwargs)(x, y)
-    assert torch.allclose(new, old, rtol=1e-5, atol=1e-6)
+    """Value computed with the paper-era losses.py (tag paper-v1) on the same inputs:
+    CombinedLoss(factor_sc=0.1, factor_mag=0.1), torch.stft(return_complex=False)."""
+    g = torch.Generator().manual_seed(0)
+    x = torch.randn(2, 1, 8000, generator=g)
+    y = torch.randn(2, 1, 8000, generator=g)
+    assert CombinedLoss()(x, y).item() == pytest.approx(1.2733874320983887, rel=1e-5)
