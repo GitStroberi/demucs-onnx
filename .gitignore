@@ -1,0 +1,11 @@
+# weights and exports are distributed via GitHub Releases (scripts/fetch_weights.py)
+*.pth
+*.onnx
+weights/
+exports/
+dist/
+runs/
+results/**/*.wav
+__pycache__/
+*.egg-info/
+.pytest_cache/

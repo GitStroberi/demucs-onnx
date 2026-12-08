@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "demucs-onnx"
+version = "1.0.0"
+description = "Causal Demucs speech enhancement with real-time streaming ONNX (opset 9) export"
+readme = "README.md"
+license = { text = "CC-BY-NC-4.0" }
+requires-python = ">=3.9"
+dependencies = ["torch>=2.1", "torchaudio>=2.1", "numpy>=1.24,<2", "onnx>=1.14", "onnxruntime>=1.16", "soundfile>=0.12", "pyyaml>=6"]
+
+[project.optional-dependencies]
+eval = ["pesq>=0.0.4", "pystoi>=0.3.3", "pysepm @ git+https://github.com/schmiph2/pysepm.git", "tqdm"]
+train = ["tensorboard", "tqdm", "matplotlib"]
+app = ["sounddevice", "PyQt5", "pyqtgraph"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["demucs_onnx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-p no:cacheprovider"
