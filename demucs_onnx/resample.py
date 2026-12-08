@@ -32,16 +32,16 @@ def _kernel_like(x: torch.Tensor) -> torch.Tensor:
     return _KERNEL.to(device=x.device, dtype=x.dtype)
 
 
-def upsample2(x: torch.Tensor, zeros: int = ZEROS) -> torch.Tensor:
+def upsample2(x: torch.Tensor) -> torch.Tensor:
     """Upsample by 2 along the last axis: ``(..., T) -> (..., 2T)``."""
     *other, time = x.shape
-    out = F.conv1d(x.reshape(-1, 1, time), _kernel_like(x), padding=zeros)[..., 1:]
+    out = F.conv1d(x.reshape(-1, 1, time), _kernel_like(x), padding=ZEROS)[..., 1:]
     out = out.reshape(*other, time)
     y = torch.stack([x, out], dim=-1)
     return y.reshape(*other, -1)
 
 
-def downsample2(x: torch.Tensor, zeros: int = ZEROS) -> torch.Tensor:
+def downsample2(x: torch.Tensor) -> torch.Tensor:
     """Downsample by 2 along the last axis: ``(..., T) -> (..., ceil(T/2))``."""
     if x.shape[-1] % 2 != 0:
         x = F.pad(x, (0, 1))
@@ -50,5 +50,5 @@ def downsample2(x: torch.Tensor, zeros: int = ZEROS) -> torch.Tensor:
     pairs = x.reshape(*other, time2 // 2, 2)
     xeven, xodd = pairs[..., 0], pairs[..., 1]
     time = time2 // 2
-    filtered = F.conv1d(xodd.reshape(-1, 1, time), _kernel_like(x), padding=zeros)[..., :-1]
+    filtered = F.conv1d(xodd.reshape(-1, 1, time), _kernel_like(x), padding=ZEROS)[..., :-1]
     return 0.5 * (xeven + filtered.reshape(*other, time))

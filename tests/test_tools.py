@@ -53,3 +53,8 @@ def test_demo_file_mode(tmp_path):
     process_file(tmp_path / "m.onnx", src, tmp_path / "out.wav")
     out, sr = sf.read(str(tmp_path / "out.wav"))
     assert sr == 16000 and out.shape == (24000,)
+
+
+def test_evaluate_run_names_are_unique():
+    from scripts.evaluate import _run_names
+    assert _run_names(["a/best.pth", "b/best.pth", "c/x.pth"]) == ["a_best", "b_best", "x"]

@@ -8,7 +8,7 @@ import torch
 
 from demucs_onnx.data import split_by_group, valentini_speaker, mssnsd_utterance
 from demucs_onnx.losses import CombinedLoss
-from demucs_onnx.model import load_model
+from demucs_onnx.model import CausalDemucs, load_model, save_model
 from scripts.train import train
 
 
@@ -60,6 +60,16 @@ def test_train_smoke(tmp_path):
 def test_missing_init_from(tmp_path):
     with pytest.raises(FileNotFoundError):
         train(_cfg(tmp_path, init_from=str(tmp_path / "nope.pth")))
+
+
+def test_init_from_takes_architecture_from_checkpoint(tmp_path):
+    _make_valentini(tmp_path)
+    ckpt = tmp_path / "gru.pth"
+    save_model(CausalDemucs(hidden=8, depth=3, rnn="gru"), ckpt)
+    with pytest.raises(ValueError, match="rnn"):  # explicit conflicting key: refuse
+        train(_cfg(tmp_path, init_from=str(ckpt), model={"rnn": "lstm"}))
+    best = train(_cfg(tmp_path, init_from=str(ckpt), model={}))  # unset keys: checkpoint wins
+    assert load_model(best).cfg.rnn == "gru"
 
 
 def test_combined_loss_matches_legacy():

@@ -44,8 +44,13 @@ def main():
         url = f"{manifest['base_url']}/{name}"
         print(f"download {name} ({files[name]['bytes'] / 2 ** 20:.1f} MB)")
         tmp = target.with_suffix(target.suffix + ".part")
-        urllib.request.urlretrieve(url, tmp)
-        if sha256(tmp) != expected:
+        try:
+            urllib.request.urlretrieve(url, tmp)
+            ok = sha256(tmp) == expected
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        if not ok:
             tmp.unlink()
             sys.exit(f"checksum mismatch for {name}")
         tmp.replace(target)

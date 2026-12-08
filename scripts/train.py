@@ -13,7 +13,6 @@ import os
 import random
 import subprocess
 import sys
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -142,10 +141,12 @@ def train(cfg: dict) -> Path:
         if not Path(init_from).is_file():
             raise FileNotFoundError(f"init_from checkpoint not found: {init_from}")
         model = load_model(init_from)
-        requested = dataclasses.asdict(DemucsConfig(**cfg["model"]))
-        if requested != dataclasses.asdict(model.cfg):
-            warnings.warn(f"config 'model' differs from the config of {init_from}; "
-                          f"using the checkpoint's config {dataclasses.asdict(model.cfg)}")
+        # Only keys the config sets explicitly are checked; the rest come from the checkpoint.
+        ckpt_cfg = dataclasses.asdict(model.cfg)
+        conflicts = {k: (v, ckpt_cfg.get(k)) for k, v in cfg["model"].items() if ckpt_cfg.get(k) != v}
+        if conflicts:
+            raise ValueError(f"config 'model' conflicts with {init_from} (config, checkpoint): {conflicts}; "
+                             "pick a matching init_from or drop the keys")
         print(f"Initialised from {init_from}")
     else:
         model = CausalDemucs(DemucsConfig(**cfg["model"]))

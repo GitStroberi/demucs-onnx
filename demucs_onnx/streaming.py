@@ -251,8 +251,8 @@ class StreamingStep(nn.Module):
 
     def initial_state(self, first_frame: torch.Tensor = None) -> List[torch.Tensor]:
         """Zero state, with the encoder state filled from ``first_frame`` if given."""
-        state = dict(zip(self.state_names,
-                         [torch.zeros(s) for s in self._state_shapes.values()]))
+        param = next(self.parameters())  # match the model's device and dtype
+        state = {name: param.new_zeros(shape) for name, shape in self._state_shapes.items()}
         if first_frame is not None:
             for i, s in enumerate(StreamingInit(self)(first_frame)):
                 state[f"enc_state{i}"] = s

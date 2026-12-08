@@ -150,6 +150,16 @@ def _evaluate_item(job):
     return rows
 
 
+def _run_names(checkpoints):
+    """CSV/export name per checkpoint: the file stem, or ``<parent>_<stem>`` when stems collide."""
+    stems = [Path(c).stem for c in checkpoints]
+    names = [f"{Path(c).parent.name}_{Path(c).stem}" if stems.count(Path(c).stem) > 1 else Path(c).stem
+             for c in checkpoints]
+    if len(set(names)) != len(names):
+        raise SystemExit(f"checkpoint names collide: {names}; rename the files")
+    return names
+
+
 # ----------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -180,7 +190,7 @@ def main():
     for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[var] = "1"  # inherited by the spawned workers: one thread each
 
-    runs = [(Path(c).stem, c) for c in args.checkpoints]
+    runs = list(zip(_run_names(args.checkpoints), args.checkpoints))
     if "noisy" in pipelines:  # model-free reference row, once
         runs.insert(0, ("noisy", None))
     for name, ckpt in runs:
@@ -191,13 +201,17 @@ def main():
         if "onnx-stream" in run_pipes:
             args.exports.mkdir(parents=True, exist_ok=True)
             onnx_path = args.exports / f"{name}.onnx"
-            if not onnx_path.exists() or onnx_path.stat().st_mtime < Path(ckpt).stat().st_mtime:
-                export_streaming(load_model(ckpt), onnx_path)
+            export_streaming(load_model(ckpt), onnx_path)  # always: a stale export would go unnoticed
         t0 = time.time()
         jobs = [(it, run_pipes, protocols) for it in items]
         with mp.get_context("spawn").Pool(args.workers, _init_worker, (ckpt, onnx_path)) as pool:
             rows = [r for rs in pool.imap(_evaluate_item, jobs, chunksize=4) for r in rs]
         out_csv = args.out / f"{name}.csv"
+        if out_csv.exists():  # keep earlier rows for pipeline/protocol pairs not rerun here
+            rerun = {(r["pipeline"], r["protocol"]) for r in rows}
+            with open(out_csv, newline="") as f:
+                kept = [r for r in csv.DictReader(f) if (r["pipeline"], r["protocol"]) not in rerun]
+            rows = kept + rows
         with open(out_csv, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
