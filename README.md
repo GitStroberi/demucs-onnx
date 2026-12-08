@@ -80,7 +80,9 @@ All numbers are means over the test set, with PESQ-wb, STOI, the composite CSIG/
 measures and SI-SDR (dB). Per-utterance CSVs are in [`results/`](results/), and every table
 (including the paper-protocol 2 s crop) is in [`results/summary.md`](results/summary.md).
 Model names: `<rnn>_<training data>_<aug|noaug>`. The `mssnsd` models start from
-`lstm_valentini_aug` / `gru_valentini_aug` and are fine-tuned on MS-SNSD noise.
+`lstm_valentini_aug` / `gru_valentini_aug`. They are then fine-tuned on new mixtures of the same VCTK
+training speech with MS-SNSD training noise, as data augmentation (new noise, same speakers);
+see [Reproduce](#reproduce).
 
 ### Valentini (VoiceBank-DEMAND) test set, 824 full utterances
 
@@ -97,7 +99,7 @@ Model names: `<rnn>_<training data>_<aug|noaug>`. The `mssnsd` models start from
 
 ¹ **Not a held-out result.** The Valentini test noises (bus, cafe, living, office, psquare) are
 DEMAND recordings that also appear in MS-SNSD's `noise_train` (`Bus_1`, `Cafe_1`, `LivingRoom_1`,
-`Office_1`, `Square_1`). Models fine-tuned on MS-SNSD have heard these test noises. The
+`Office_1`, `Square_1`). The `mssnsd` models have heard these test noises. The
 `valentini` rows are the clean comparison.
 
 - **Streaming vs offline.** Streaming is causal at 41.3 ms algorithmic latency and costs about
@@ -133,12 +135,12 @@ Generated with `scripts/make_mssnsd_testset.py` (seed 0) from MS-SNSD's `clean_t
 | gru_mssnsd_aug | 1.142 | 0.520 | −2.77 |
 
 **These models do not generalise beyond VCTK speech.** Every checkpoint was trained on VCTK
-speakers only. On MS-SNSD's `clean_test` speech, a different corpus, they treat part of the
-speech itself as noise. Feeding *clean* `clean_test` speech through `lstm_mssnsd_aug` gives a
+speakers only; the MS-SNSD fine-tuning added MS-SNSD noise, not MS-SNSD speech. On MS-SNSD's
+`clean_test` speech, a different corpus, the models treat part of the speech itself as noise. Feeding *clean* `clean_test` speech through `lstm_mssnsd_aug` gives a
 median SI-SDR of −0.5 dB against its input, whereas clean speech of the held-out Valentini test
-speakers passes through at 45 dB. The
-MS-SNSD fine-tuned models are the worst affected; MS-SNSD's noise set contains babble and
-announcements, i.e. other people speaking. Training on a broader speech corpus (e.g. DNS
+speakers passes through at 45 dB. The `mssnsd` models are the worst affected. MS-SNSD's
+noise set contains babble and announcements, i.e. other people speaking, so the fine-tuning
+probably taught them that voices unlike the training speakers are noise. Training on a broader speech corpus (e.g. DNS
 Challenge) is the obvious next step. Note also that MS-SNSD's mixer applies SNRs at half the
 nominal dB value; the test set records both in `manifest.csv`.
 
@@ -160,6 +162,16 @@ Data layout (`DEMUCS_DATA` points at the parent folder):
 $DEMUCS_DATA/valentini/{clean,noisy}_{trainset_56spk,testset}_wav/
 $DEMUCS_DATA/MS-SNSD/{CleanSpeech_training,NoisySpeech_training,clean_test,noise_test}/
 ```
+
+The `mssnsd` fine-tuning mixtures (`CleanSpeech_training` / `NoisySpeech_training`) are VCTK speech
+mixed with MS-SNSD noise:
+
+1. Clone [MS-SNSD](https://github.com/microsoft/MS-SNSD).
+2. Replace its `clean_train/` with the Valentini `clean_trainset_56spk_wav` files, resampled to
+   16 kHz.
+3. Run its `noisyspeech_synthesizer.py` with `audio_length: 2`, `total_hours: 20`, `snr_lower: 0`,
+   `snr_upper: 40` and `total_snrlevels: 5`. Because of the mixer's SNR bug, the actual SNRs are
+   0–20 dB.
 
 ```bash
 # seeded MS-SNSD test set (never run MS-SNSD's own synthesizer for this: it writes into *_training)
