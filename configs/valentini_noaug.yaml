@@ -1,0 +1,7 @@
+# data_root: null -> $DEMUCS_DATA/<valentini|MS-SNSD> (default DEMUCS_DATA=data)
+# For a GRU bottleneck add:  model: {rnn: gru}
+dataset: valentini
+data_root: null
+batch_size: 64
+epochs: 400
+augment: false
